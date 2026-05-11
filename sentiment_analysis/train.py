@@ -1,19 +1,14 @@
-import os
 import jax
 import optax
 import numpy as np
 import jax.numpy as jnp
 
-import flax.linen as nn
-from collections import Counter
-
 from tqdm import tqdm, trange
-from jax import random, jit
+from jax import random
 from transformers import AutoTokenizer
 
 from sentiment_analysis.dataset import prepare_dataset
-from sentiment_analysis.model import feed_forward_model, init_feed_forward_model, init_transformer_encoder, transformer_encoder, FlaxTransformer
-from sentiment_analysis.pos_embedding import additive_positional_embedding
+from sentiment_analysis.model import init_transformer_encoder, transformer_encoder
 
 
 def train():
@@ -26,14 +21,12 @@ def train():
     ff_dim = 1024
     embed_dim = 768
     heads = 8
-    accumulation_steps = 4
     tokenizer = AutoTokenizer.from_pretrained("distilbert-base-uncased")
     vocab_size = tokenizer.vocab_size
 
     params = init_transformer_encoder(
         key, layers, heads, ff_dim, embed_dim, vocab_size,
     )
-    # params = init_feed_forward_model(key, embed_dim, vocab_size, layers)
 
     optimizer = optax.adamw(1e-3)
     opt_state = optimizer.init(params)
@@ -41,7 +34,6 @@ def train():
     @jax.jit
     def bce_loss(params, x, y, mask):
         preds = transformer_encoder(params, x, mask)
-        # preds = feed_forward_model(params, x)
         preds = jax.nn.sigmoid(preds)
         epsilon = 1e-7
         preds = jnp.clip(preds, epsilon, 1 - epsilon)
@@ -91,26 +83,20 @@ def train():
                 "prediction_counts": prediction_counts,
             })
 
-        # desc = f"Valid Epoch {e}"
-        # val_bar = tqdm(val_loader.iter(batch_size=batch_size, drop_last_batch=True), desc=desc)
-        # for batch in val_bar:
-        #     loss = bce_loss(params, batch["input_ids"], batch["label"])
-        #     pred = transformer_encoder(params, batch["input_ids"]) > 0.5
-        #     # pred = feed_forward_model(params, batch["input_ids"]) > 0.5
-        #     accuracy = jnp.mean(batch["label"] == pred)
-        #     val_acc.append(accuracy.item())
-        #     val_loss.append(loss.item())
-        #     val_bar.set_postfix({
-        #         "loss": np.mean(val_loss),
-        #         "accuracy": np.mean(val_acc),
-        #     })
+        desc = f"Valid Epoch {e}"
+        val_bar = tqdm(val_loader.iter(batch_size=batch_size, drop_last_batch=True), desc=desc)
+        for batch in val_bar:
+            loss = bce_loss(params, batch["input_ids"], batch["label"])
+            pred = transformer_encoder(params, batch["input_ids"]) > 0.5
+            # pred = feed_forward_model(params, batch["input_ids"]) > 0.5
+            accuracy = jnp.mean(batch["label"] == pred)
+            val_acc.append(accuracy.item())
+            val_loss.append(loss.item())
+            val_bar.set_postfix({
+                "loss": np.mean(val_loss),
+                "accuracy": np.mean(val_acc),
+            })
 
 
 if __name__ == "__main__":
     train()
-    # test_flax_transformer()
-
-    # pos_encoding = sinusoidal_embedding((1, 96, 48))[0]
-    # import matplotlib.pyplot as plt
-    # plt.imshow(pos_encoding.T, cmap="RdGy")
-    # plt.show()
