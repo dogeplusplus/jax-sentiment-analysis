@@ -68,7 +68,6 @@ def train():
         for batch in train_bar:
             params, opt_state, loss = update(params, opt_state, batch)
             pred = transformer_encoder(params, batch["input_ids"], batch["attention_mask"])
-            # pred = feed_forward_model(params, batch["input_ids"])
             pred = pred > 0
 
             prediction_counts[0] += (pred == 0).sum().item()
@@ -88,7 +87,6 @@ def train():
         for batch in val_bar:
             loss = bce_loss(params, batch["input_ids"], batch["label"])
             pred = transformer_encoder(params, batch["input_ids"]) > 0.5
-            # pred = feed_forward_model(params, batch["input_ids"]) > 0.5
             accuracy = jnp.mean(batch["label"] == pred)
             val_acc.append(accuracy.item())
             val_loss.append(loss.item())
